@@ -1,0 +1,232 @@
+{
+  "scheme": {
+    "kind": "alpha",
+    "alpha": 0.25
+  },
+  "folds": [
+    {
+      "outer_fold": 0,
+      "chosen": [
+        12,
+        1,
+        "gini",
+        0.0005
+      ],
+      "inner_feasible": false,
+      "inner_macro_f1": 0.6540046672988555,
+      "inner_min_PR": 0.5009582164476598,
+      "n_inner_feasible": 0,
+      "outer": {
+        "macro_f1": 0.6471867789535386,
+        "accuracy": 0.7073490813648294,
+        "precision_normal": 0.7794421487603306,
+        "recall_normal": 0.8223433242506812,
+        "precision_covid": 0.5309882747068677,
+        "recall_covid": 0.4869431643625192,
+        "precision_viral": 0.6008403361344538,
+        "recall_viral": 0.5909090909090909,
+        "precision_lung": 0.6987487969201155,
+        "recall_lung": 0.6709796672828097
+      }
+    },
+    {
+      "outer_fold": 1,
+      "chosen": [
+        8,
+        10,
+        "entropy",
+        0.001
+      ],
+      "inner_feasible": false,
+      "inner_macro_f1": 0.6526795619488313,
+      "inner_min_PR": 0.5124156477576916,
+      "n_inner_feasible": 0,
+      "outer": {
+        "macro_f1": 0.6362784890831996,
+        "accuracy": 0.6855643044619423,
+        "precision_normal": 0.7727517501346257,
+        "recall_normal": 0.782016348773842,
+        "precision_covid": 0.5086887835703001,
+        "recall_covid": 0.4946236559139785,
+        "precision_viral": 0.6115702479338843,
+        "recall_viral": 0.6115702479338843,
+        "precision_lung": 0.6558441558441559,
+        "recall_lung": 0.6534195933456562
+      }
+    },
+    {
+      "outer_fold": 2,
+      "chosen": [
+        null,
+        20,
+        "gini",
+        0.0005
+      ],
+      "inner_feasible": false,
+      "inner_macro_f1": 0.6329657534566702,
+      "inner_min_PR": 0.5114529388535104,
+      "n_inner_feasible": 0,
+      "outer": {
+        "macro_f1": 0.6509261262394364,
+        "accuracy": 0.6984251968503937,
+        "precision_normal": 0.7749213011542497,
+        "recall_normal": 0.8049046321525886,
+        "precision_covid": 0.49763779527559054,
+        "recall_covid": 0.48540706605222733,
+        "precision_viral": 0.627906976744186,
+        "recall_viral": 0.6694214876033058,
+        "precision_lung": 0.6983184965380811,
+        "recall_lung": 0.6524953789279113
+      }
+    },
+    {
+      "outer_fold": 3,
+      "chosen": [
+        10,
+        1,
+        "gini",
+        0.0005
+      ],
+      "inner_feasible": false,
+      "inner_macro_f1": 0.6453116289787397,
+      "inner_min_PR": 0.5077751585349027,
+      "n_inner_feasible": 0,
+      "outer": {
+        "macro_f1": 0.6470515460747456,
+        "accuracy": 0.6915200840115516,
+        "precision_normal": 0.7708333333333334,
+        "recall_normal": 0.7868047982551799,
+        "precision_covid": 0.47125,
+        "recall_covid": 0.58,
+        "precision_viral": 0.6798029556650246,
+        "recall_viral": 0.5679012345679012,
+        "precision_lung": 0.7237687366167024,
+        "recall_lung": 0.6247689463955638
+      }
+    },
+    {
+      "outer_fold": 4,
+      "chosen": [
+        8,
+        1,
+        "gini",
+        0.0005
+      ],
+      "inner_feasible": false,
+      "inner_macro_f1": 0.6448165456211971,
+      "inner_min_PR": 0.5043183771564007,
+      "n_inner_feasible": 0,
+      "outer": {
+        "macro_f1": 0.6519791180121459,
+        "accuracy": 0.699921239170386,
+        "precision_normal": 0.7718930256948086,
+        "recall_normal": 0.8026172300981461,
+        "precision_covid": 0.5232558139534884,
+        "recall_covid": 0.5529953917050692,
+        "precision_viral": 0.6923076923076923,
+        "recall_viral": 0.5578512396694215,
+        "precision_lung": 0.6859666339548577,
+        "recall_lung": 0.6460258780036968
+      }
+    }
+  ],
+  "nested_summary": {
+    "macro_f1_mean": 0.6466844116726133,
+    "macro_f1_std": 0.005562309649405165,
+    "macro_f1_folds": [
+      0.647187,
+      0.636278,
+      0.650926,
+      0.647052,
+      0.651979
+    ],
+    "accuracy_mean": 0.6965559811718206,
+    "accuracy_std": 0.0074496598248449675,
+    "accuracy_folds": [
+      0.707349,
+      0.685564,
+      0.698425,
+      0.69152,
+      0.699921
+    ],
+    "precision_normal_mean": 0.7739683118154695,
+    "precision_normal_std": 0.0030491311702882445,
+    "precision_normal_folds": [
+      0.779442,
+      0.772752,
+      0.774921,
+      0.770833,
+      0.771893
+    ],
+    "recall_normal_mean": 0.7997372667060876,
+    "recall_normal_std": 0.014333941294018725,
+    "recall_normal_folds": [
+      0.822343,
+      0.782016,
+      0.804905,
+      0.786805,
+      0.802617
+    ],
+    "precision_covid_mean": 0.5063641335012494,
+    "precision_covid_std": 0.021005868451128038,
+    "precision_covid_folds": [
+      0.530988,
+      0.508689,
+      0.497638,
+      0.47125,
+      0.523256
+    ],
+    "recall_covid_mean": 0.5199938556067588,
+    "recall_covid_std": 0.0390437702729991,
+    "recall_covid_folds": [
+      0.486943,
+      0.494624,
+      0.485407,
+      0.58,
+      0.552995
+    ],
+    "precision_viral_mean": 0.6424856417570481,
+    "precision_viral_std": 0.0368169775173771,
+    "precision_viral_folds": [
+      0.60084,
+      0.61157,
+      0.627907,
+      0.679803,
+      0.692308
+    ],
+    "recall_viral_mean": 0.5995306601367207,
+    "recall_viral_std": 0.03960203415618899,
+    "recall_viral_folds": [
+      0.590909,
+      0.61157,
+      0.669421,
+      0.567901,
+      0.557851
+    ],
+    "precision_lung_mean": 0.6925293639747825,
+    "precision_lung_std": 0.02207699130751056,
+    "precision_lung_folds": [
+      0.698749,
+      0.655844,
+      0.698318,
+      0.723769,
+      0.685967
+    ],
+    "recall_lung_mean": 0.6495378927911275,
+    "recall_lung_std": 0.014895630031723327,
+    "recall_lung_folds": [
+      0.67098,
+      0.65342,
+      0.652495,
+      0.624769,
+      0.646026
+    ],
+    "min_PR": 0.5063641335012494,
+    "min_PR_metric": "precision_covid",
+    "feasible": false,
+    "failing": [
+      "precision_covid",
+      "recall_covid"
+    ]
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "title": "Decision Tree v2 - hiệu chỉnh cân bằng lớp, tiêu chí đặt trước",
+  "written_before_any_experiment": true,
+  "date": "2026-12-06",
+  "data": {
+    "x": "Data/Features/x_features.npy",
+    "y": "Data/Features/y_labels.npy",
+    "md5_expected": {"x": "a66ad6166c20275fc996e0be21643aa8", "y": "abf1be35c0d383e5af9982e00da31c17"},
+    "on_md5_mismatch_or_missing": "DỪNG và báo cáo, không chạy gì thêm",
+    "labels": {"0": "Normal", "1": "COVID", "2": "Viral Pneumonia", "3": "Lung_Opacity"}
+  },
+  "split": {
+    "shared_split": "train_test_split(test_size=0.2, random_state=42, stratify=y) rồi chia đôi phần còn lại với random_state=41 -> train/val/test; giống experiments/decision_tree_cv/common.py",
+    "development_set": "train+validation (19048 mẫu)",
+    "cv": "StratifiedKFold(n_splits=5, shuffle=True, random_state=42) trên development set",
+    "secondary_check_only": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42) với groups = experiments/xgb_review/outputs/groups_R0.95.npy (ảnh trùng NCC>=0.95); KHÔNG dùng để chọn",
+    "test_set": "KHÔNG dùng ở bất kỳ bước nào của v2. Chỉ chạy khi người dùng xác nhận bằng văn bản."
+  },
+  "model": "sklearn DecisionTreeClassifier(random_state=42), min_samples_split=2 cố định, dự đoán = argmax predict_proba (predict) trừ Bước 4",
+  "criterion": {
+    "constraint": "Với MỖI lớp k trong {Normal, COVID, Viral Pneumonia, Lung_Opacity}: precision_k (trung bình 5 fold CV) >= 0.55 VÀ recall_k (trung bình 5 fold CV) >= 0.55",
+    "objective": "Trong các cấu hình thỏa ràng buộc, chọn cấu hình có macro-F1 trung bình CV cao nhất",
+    "exact_tie_break": "Nếu macro-F1 trung bình bằng nhau (làm tròn 1e-9): ít lá trung bình hơn, rồi max_depth nhỏ hơn (None = lớn nhất)",
+    "no_relaxation": "Ngưỡng 0.55 không được hạ sau khi xem kết quả",
+    "if_none_feasible": "Báo cáo KHÔNG ĐẠT. Cấu hình để báo cáo/minh họa = cấu hình có min_PR lớn nhất (min_PR = nhỏ nhất trong 8 giá trị precision/recall trung bình của 4 lớp), hòa thì macro-F1 cao hơn. Nêu lớp và chỉ số là điểm nghẽn."
+  },
+  "step1_diagnosis": {
+    "config": "C255: max_depth=10, min_samples_leaf=5, min_samples_split=2, criterion=gini, class_weight=balanced, ccp_alpha=0.0005",
+    "outputs": "precision/recall từng lớp trên từng fold; confusion matrix trung bình 5 fold (số và % hàng); số dự đoán dương, FP theo lớp; tỉ lệ lớp trong dev",
+    "selection": "không chọn gì ở bước này"
+  },
+  "step2_class_balance": {
+    "fixed_tree_params": {"max_depth": 10, "min_samples_leaf": 5, "min_samples_split": 2, "criterion": "gini", "ccp_alpha": 0.0005},
+    "schemes": {
+      "a": "class_weight=None",
+      "b": "class_weight='balanced'",
+      "c": "w_k = (n_total / (K * n_k))^alpha, K=4, alpha in {0.25, 0.5, 0.75}; n_k tính trên phần train của từng fold"
+    },
+    "step2d_trigger": "Chạy (d) KHI VÀ CHỈ KHI phương án tốt nhất trong (a)-(c) (theo quy tắc chọn bên dưới) KHÔNG thỏa ràng buộc",
+    "step2d_grid": "Gốc = trọng số của phương án tốt nhất (a)-(c). B = các lớp có precision hoặc recall trung bình < 0.55 ở phương án gốc. Nhân trọng số lớp k in B với m in {0.5, 0.7, 0.85, 1.0, 1.2, 1.4, 2.0}. Nếu |B| <= 2: lưới tích đầy đủ trên B (tối đa 49, bỏ tổ hợp toàn 1.0 vì trùng gốc). Nếu |B| > 2: từng lớp một (6 giá trị mỗi lớp).",
+    "best_scheme_rule": "Nếu có phương án thỏa ràng buộc: macro-F1 trung bình cao nhất trong số đó. Nếu không: min_PR lớn nhất, hòa thì macro-F1 cao hơn. Áp dụng trên toàn bộ phương án (a)-(d) đã chạy."
+  },
+  "step3_tree_grid": {
+    "class_weight": "phương án tốt nhất của Bước 2 (giữ nguyên)",
+    "max_depth": [4, 5, 6, 7, 8, 10, 12, null],
+    "min_samples_leaf": [1, 5, 10, 20, 50, 100],
+    "criterion": ["gini", "entropy"],
+    "ccp_alpha": [0.0, 0.0005, 0.001, 0.005],
+    "n_configs": 384,
+    "folds_each": 5,
+    "record": "tất cả cấu hình, kể cả thất bại; mean và std và giá trị từng fold"
+  },
+  "final_selection_pool": "Tất cả cấu hình đã chạy ở Bước 2 và Bước 3 (cùng 5 fold, cùng dự đoán argmax). Áp dụng tiêu chí ở mục criterion.",
+  "step4_thresholds": {
+    "trigger": "CHỈ KHI không có cấu hình nào trong pool cuối cùng thỏa ràng buộc",
+    "base_config": "cấu hình chọn theo if_none_feasible",
+    "method": "dự đoán = argmax_k(s_k * p_k), p = predict_proba (xác suất lá). s_k = 1 cho lớp không nằm trong B; với lớp k in B (lớp nghẽn), s_k in {0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0}; nếu |B|<=2 lưới tích, nếu |B|>2 từng lớp một",
+    "nested_cv": "Vòng ngoài = 5 fold CV chính. Trong mỗi fold ngoài: StratifiedKFold(5, shuffle=True, random_state=42) trên phần train ngoài để có xác suất OOF bên trong; chọn s theo cùng quy tắc (thỏa ràng buộc trên OOF bên trong -> macro-F1 cao nhất; không thỏa -> min_PR lớn nhất); huấn luyện lại trên toàn bộ train ngoài, áp s lên fold ngoài và đo.",
+    "reported_number": "Kết quả nested CV là con số chính. Không báo cáo ngưỡng tối ưu trên toàn CV như kết quả cuối."
+  },
+  "supplementary_selection_bias_check": {
+    "what": "Nested CV cho thủ tục dò Bước 3: với mỗi fold ngoài, chạy lưới Bước 3 (trọng số lớp cố định = phương án Bước 2) bằng inner StratifiedKFold(5, shuffle=True, random_state=42) trên train ngoài, chọn theo cùng tiêu chí, đo trên fold ngoài.",
+    "purpose": "Ước lượng độ lạc quan do chọn trong nhiều cấu hình trên cùng CV. Không dùng để chọn. Giới hạn: lựa chọn trọng số lớp ở Bước 2 không được lồng."
+  },
+  "step5_checks": {
+    "label_shuffle": "Cấu hình chọn; hoán vị nhãn trong phần train của mỗi fold, 5 lần (seed 0..4), đánh giá trên nhãn thật của fold val. Kỳ vọng macro-F1 gần 0.25 (hoặc thấp hơn nếu mô hình dồn về một lớp).",
+    "train_val_gap": "macro-F1 train - macro-F1 val trong từng fold; ghi nếu > 0.10",
+    "group_split": "So sánh cấu hình chọn trên StratifiedGroupKFold (ảnh trùng) với StratifiedKFold; ghi chênh lệch",
+    "source_check": "Nếu đọc được metadata: precision/recall theo nguồn ảnh (COVID theo nguồn; Normal Kaggle-pediatric vs RSNA) trên dự đoán OOF"
+  },
+  "step6_xgboost": "Chỉ ghi số có sẵn từ Model/xgboost_metrics.json và xgboost_classification_report.csv (đo trên test). Không chạy XGBoost nếu người dùng chưa cho phép.",
+  "forbidden": [
+    "dùng tập test", "hạ ngưỡng 0.55", "bỏ cấu hình thất bại khỏi báo cáo",
+    "báo cáo ĐẠT khi precision hoặc recall của bất kỳ lớp nào < 0.55",
+    "sửa file ngoài experiments/decision_tree_v2/", "git add/commit/push/checkout/reset",
+    "tạo lại đặc trưng", "đổi cách chia, seed, tiền xử lý"
+  ]
+}

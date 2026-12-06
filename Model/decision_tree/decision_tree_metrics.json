@@ -1,0 +1,96 @@
+{
+  "model": "DecisionTreeClassifier",
+  "config_id": "T278",
+  "evaluation": "5-fold StratifiedKFold (shuffle, random_state=42) trên train+validation; tập test KHÔNG được dùng",
+  "selected_parameters": {
+    "max_depth": 10,
+    "min_samples_leaf": 50,
+    "min_samples_split": 2,
+    "criterion": "entropy",
+    "ccp_alpha": 0.001,
+    "class_weight": "alpha=0.25: w_k = (n / (4 * n_k))^0.25, tính trên phần train của từng fold",
+    "random_state": 42
+  },
+  "criterion": "precision và recall của mọi lớp >= 0.55 (đặt trước trong preregistration_v2.json)",
+  "criterion_met": false,
+  "failing_metrics": [
+    "precision_covid",
+    "recall_covid"
+  ],
+  "cv_macro_f1_mean": 0.6498,
+  "cv_macro_f1_std": 0.0084,
+  "cv_accuracy_mean": 0.6936,
+  "cv_accuracy_std": 0.005,
+  "cv_weighted_f1_mean": 0.693,
+  "cv_weighted_f1_std": 0.0053,
+  "cv_per_class": {
+    "Normal": {
+      "precision_mean": 0.7681,
+      "precision_std": 0.0058,
+      "recall_mean": 0.7923,
+      "recall_std": 0.0089,
+      "f1_mean": 0.78,
+      "f1_std": 0.003,
+      "meets_threshold": true
+    },
+    "COVID": {
+      "precision_mean": 0.505,
+      "precision_std": 0.0161,
+      "recall_mean": 0.5135,
+      "recall_std": 0.0346,
+      "f1_mean": 0.5085,
+      "f1_std": 0.0188,
+      "meets_threshold": false
+    },
+    "Viral Pneumonia": {
+      "precision_mean": 0.6058,
+      "precision_std": 0.0257,
+      "recall_mean": 0.6862,
+      "recall_std": 0.0303,
+      "f1_mean": 0.6427,
+      "f1_std": 0.0168,
+      "meets_threshold": true
+    },
+    "Lung_Opacity": {
+      "precision_mean": 0.7036,
+      "precision_std": 0.0193,
+      "recall_mean": 0.6362,
+      "recall_std": 0.0168,
+      "f1_mean": 0.6678,
+      "f1_std": 0.0058,
+      "meets_threshold": true
+    }
+  },
+  "nested_cv_macro_f1_mean": 0.6467,
+  "nested_cv_macro_f1_std": 0.0056,
+  "n_configs_tried": 395,
+  "n_configs_meeting_criterion": 0,
+  "class_mapping": {
+    "0": "Normal",
+    "1": "COVID",
+    "2": "Viral Pneumonia",
+    "3": "Lung_Opacity"
+  },
+  "split_sample_counts": {
+    "train": 16932,
+    "validation": 2116,
+    "test": 2117,
+    "train_plus_validation_used": 19048
+  },
+  "split": {
+    "method": "stratified 80/10/10",
+    "train_random_state": 42,
+    "validation_test_random_state": 41
+  },
+  "data_md5": {
+    "x": "a66ad6166c20275fc996e0be21643aa8",
+    "y": "abf1be35c0d383e5af9982e00da31c17"
+  },
+  "model_file": {
+    "name": "decision_tree_T278.pkl",
+    "trained_on": "train+validation (19048 ảnh)",
+    "scikit_learn": "1.9.0",
+    "md5": "f60a83ebdb0d1ff212abf393b9cc8c28",
+    "in_git": false
+  }
+}
