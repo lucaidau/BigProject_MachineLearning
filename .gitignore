@@ -4,3 +4,15 @@ env/
 Data/
 
 Models/
+
+# Cache của Python / pytest / Streamlit app
+__pycache__/
+.pytest_cache/
+.cache/
+
+# Cấu hình cá nhân của editor và extension
+.vscode/
+.github/modernize/
+
+# Thí nghiệm cá nhân (cache vài trăm MB), kết quả cuối đã nằm trong Model/decision_tree
+experiments/
