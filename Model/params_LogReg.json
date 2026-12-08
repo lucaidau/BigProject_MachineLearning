@@ -1,0 +1,16 @@
+{
+  "C": 1.0,
+  "class_weight": null,
+  "dual": false,
+  "fit_intercept": true,
+  "intercept_scaling": 1,
+  "l1_ratio": 0.0,
+  "max_iter": 200,
+  "n_jobs": null,
+  "penalty": "deprecated",
+  "random_state": 42,
+  "solver": "lbfgs",
+  "tol": 0.001,
+  "verbose": 0,
+  "warm_start": false
+}
