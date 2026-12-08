@@ -1,0 +1,10 @@
+{
+  "algorithm": "auto",
+  "leaf_size": 30,
+  "metric": "minkowski",
+  "metric_params": null,
+  "n_jobs": null,
+  "n_neighbors": 11,
+  "p": 2,
+  "weights": "distance"
+}

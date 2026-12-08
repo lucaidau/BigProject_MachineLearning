@@ -1,0 +1,14 @@
+{
+  "C": 1.0,
+  "class_weight": null,
+  "dual": false,
+  "fit_intercept": true,
+  "intercept_scaling": 1,
+  "loss": "squared_hinge",
+  "max_iter": 200,
+  "multi_class": "ovr",
+  "penalty": "l2",
+  "random_state": 42,
+  "tol": 0.01,
+  "verbose": 0
+}
