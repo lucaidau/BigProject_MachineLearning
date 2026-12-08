@@ -1,0 +1,8 @@
+[theme]
+primaryColor = "#257de0"
+
+[client]
+toolbarMode = "minimal"   # ẩn nút Deploy và menu dành cho lập trình viên khi demo
+
+[server]
+maxUploadSize = 20
