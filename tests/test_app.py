@@ -1,6 +1,6 @@
 """Chạy app.py không cần trình duyệt (streamlit AppTest) qua nhiều tình huống.
 
-- Model thật trong Model/ (LogReg, KNN, SVM, XGBoost).
+- Model thật trong Model/ (LogReg, KNN, SVM, Decision Tree, Random Forest, XGBoost).
 - Model mẫu dạng Pipeline khác (SelectKBest, SVM RBF, SVM đã hiệu chỉnh xác suất...).
 - File lỗi: pickle hỏng, sai số đặc trưng, thư mục model trống.
 - Tải ảnh + mask lên.
@@ -10,6 +10,7 @@ import cv2 as cv
 import joblib
 import numpy as np
 import pytest
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_selection import SelectKBest
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
@@ -17,6 +18,7 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
 from streamlit.testing.v1 import AppTest
 
 from conftest import ROOT
@@ -81,7 +83,7 @@ def sample_features():
 
 @pytest.fixture(scope="module")
 def fake_model_dir(tmp_path_factory, sample_features):
-    """Model/ giả gồm 4 Pipeline đúng định dạng bàn giao."""
+    """Model/ giả gồm 4 Pipeline và 2 model cây trần (đặc trưng gốc) đúng định dạng bàn giao."""
     xgb = pytest.importorskip("xgboost")
     d = tmp_path_factory.mktemp("models")
     x, y = sample_features
@@ -92,6 +94,8 @@ def fake_model_dir(tmp_path_factory, sample_features):
     joblib.dump(Pipeline([("scale", StandardScaler()),
                           ("clf", xgb.XGBClassifier(n_estimators=5, max_depth=2))]).fit(x, y),
                 d / "xgboost.pkl")
+    joblib.dump(DecisionTreeClassifier(max_depth=4, random_state=0).fit(x, y), d / "decision_tree.pkl")
+    joblib.dump(RandomForestClassifier(n_estimators=15, random_state=0).fit(x, y), d / "random_forest.pkl")
 
     # KNN fit trên đúng số mẫu + nhãn của tập train, để app ghép được láng giềng với ảnh.
     _, y_all, i_train = dataset_index()
@@ -105,7 +109,8 @@ def fake_model_dir(tmp_path_factory, sample_features):
 # --- model thật ---
 
 REAL_FILES = {"Logistic Regression": "baseline_LogReg.pkl", "KNN": "baseline_KNN.pkl",
-              "SVM": "baseline_SVM.pkl", "XGBoost": "xgboost_model.json"}
+              "SVM": "baseline_SVM.pkl", "Decision Tree": "decision_tree/decision_tree.pkl",
+              "Random Forest": "random_forest/random_forest.pkl", "XGBoost": "xgboost_model.json"}
 REAL_MODELS = [n for n, f in REAL_FILES.items() if (ROOT / "Model" / f).is_file()]
 
 
@@ -121,9 +126,9 @@ def test_real_models_default(monkeypatch):
 @pytest.mark.parametrize("cls", range(4))
 def test_real_models_every_class_and_split(monkeypatch, cls):
     at = run_app(monkeypatch)
-    at.sidebar.selectbox[0].set_value(cls).run()
+    at.radio(key="cls").set_value(cls).run()
     for split in ["test", "validation", "train", "tất cả"]:
-        at.sidebar.selectbox[1].set_value(split).run()
+        at.selectbox(key="split").set_value(split).run()
         assert_clean(at)
         assert f"Nhãn thật: <b>{CLASSES[cls]}</b>" in all_text(at)
 
@@ -148,7 +153,9 @@ def test_real_model_internals(monkeypatch, model):
     assert_clean(at)
     assert "Giải thích dự đoán" in all_text(at)
     if model == "XGBoost":
-        assert "learning_rate=0.08" in all_text(at)  # lấy từ xgboost_metrics.json
+        assert "learning_rate=0.08" in all_text(at)
+    if model in ("Decision Tree", "Random Forest"):
+        assert "Không chuẩn hóa" in all_text(at) and "scaler_mask" not in all_text(at)  # lấy từ xgboost_metrics.json
 
 
 def test_evaluation_matches_notebook(monkeypatch):
@@ -167,12 +174,38 @@ def test_evaluation_matches_notebook(monkeypatch):
         assert f"{name}: accuracy khớp" in text, name
 
 
-def test_random_button(monkeypatch):
+def test_random_button_picks_every_class(monkeypatch):
+    """Mặc định là lớp Hỗn hợp: nút ngẫu nhiên phải ra ảnh của nhiều lớp, và bảng đếm cộng dồn."""
     at = run_app(monkeypatch)
-    for _ in range(3):
+    assert at.radio(key="cls").value == -1
+    seen = set()
+    for i in range(25):
         at.sidebar.button[0].click().run()
         assert_clean(at)
         assert cards(at)
+        assert at.radio(key="cls").value == -1           # vẫn ở chế độ hỗn hợp
+        assert at.selectbox(key="split").value == "test"
+        seen.update(c for c in CLASSES if f"Nhãn thật: <b>{c}</b>" in all_text(at))
+    assert len(seen) >= 3, seen
+    assert "Đã xem" in all_text(at)
+
+
+def test_random_button_in_one_class_stays_in_class(monkeypatch):
+    at = run_app(monkeypatch)
+    at.radio(key="cls").set_value(1).run()
+    for _ in range(5):
+        at.sidebar.button[0].click().run()
+        assert at.radio(key="cls").value in range(4)
+        cls = at.radio(key="cls").value
+        assert f"Nhãn thật: <b>{CLASSES[cls]}</b>" in all_text(at)
+
+
+def test_svm_card_shows_decision_score(monkeypatch):
+    at = run_app(monkeypatch)
+    svm = [c for c in cards(at) if ">SVM<" in c]
+    if svm:
+        assert "Điểm quyết định" in svm[0]
+
 
 
 def test_upload_mode(monkeypatch):
@@ -214,11 +247,14 @@ def test_upload_not_an_image(monkeypatch):
 
 # --- model mẫu đúng định dạng ---
 
+HANDOFF = ["Logistic Regression", "KNN", "SVM", "Decision Tree", "Random Forest", "XGBoost"]
+
+
 def test_handoff_format_pipelines(monkeypatch, fake_model_dir):
     at = run_app(monkeypatch, fake_model_dir)
     assert_clean(at)
     text = " ".join(cards(at))
-    for name in ["Logistic Regression", "KNN", "SVM", "XGBoost"]:
+    for name in HANDOFF:
         assert name in text
 
 
@@ -227,6 +263,8 @@ def test_handoff_format_pipelines(monkeypatch, fake_model_dir):
     ("KNN", ["SelectKBest", "ảnh train gần nhất"]),
     ("SVM", ["support vector"]),
     ("XGBoost", ["Vì sao chọn", "SHAP"]),
+    ("Decision Tree", ["Đường đi trong cây", "Không chuẩn hóa"]),
+    ("Random Forest", ["Phiếu của 15 cây con", "Độ quan trọng theo nhóm"]),
 ])
 def test_handoff_format_internals(monkeypatch, fake_model_dir, model, expect):
     at = run_app(monkeypatch, fake_model_dir, tab=TAB_MODEL, model=model)
@@ -240,13 +278,13 @@ def test_handoff_format_evaluation(monkeypatch, fake_model_dir):
     if any(b.key == "run_eval_btn" for b in at.button):
         at.button(key="run_eval_btn").click().run()
     assert_clean(at)
-    assert set(at.dataframe[0].value["Mô hình"]) == {"Logistic Regression", "KNN", "SVM", "XGBoost"}
+    assert set(at.dataframe[0].value["Mô hình"]) == set(HANDOFF)
 
 
 def test_handoff_format_every_class(monkeypatch, fake_model_dir):
     at = run_app(monkeypatch, fake_model_dir)
     for cls in range(4):
-        at.sidebar.selectbox[0].set_value(cls).run()
+        at.radio(key="cls").set_value(cls).run()
         assert_clean(at)
 
 
