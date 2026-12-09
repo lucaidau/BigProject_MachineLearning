@@ -1,0 +1,20 @@
+{
+  "best_params": {
+    "min_samples_split": 10,
+    "min_samples_leaf": 4,
+    "max_features": 0.2,
+    "max_depth": 20,
+    "criterion": "entropy"
+  },
+  "n_estimators": 500,
+  "feature_slice": [
+    0,
+    755
+  ],
+  "class_weight_multiplier": [
+    1,
+    1,
+    1,
+    1
+  ]
+}

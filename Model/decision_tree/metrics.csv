@@ -1,0 +1,2 @@
+test_accuracy,test_macro_f1,val_accuracy,val_macro_f1,test_recall_Normal,test_precision_Normal,test_recall_COVID,test_precision_COVID,test_recall_Viral Pneumonia,test_precision_Viral Pneumonia,test_recall_Lung_Opacity,test_precision_Lung_Opacity
+0.6306,0.5922,0.6271,0.5968,0.6555,0.8166,0.5552,0.4144,0.806,0.4138,0.5947,0.6474
