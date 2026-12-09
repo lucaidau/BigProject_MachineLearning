@@ -1,6 +1,6 @@
 {
   "C": 1.0,
-  "class_weight": null,
+  "class_weight": "balanced",
   "dual": false,
   "fit_intercept": true,
   "intercept_scaling": 1,

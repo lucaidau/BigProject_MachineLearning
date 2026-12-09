@@ -1,0 +1,6 @@
+group,n_features,importance_sum,importance_per_feature
+Thống kê toàn phổi,11,0.07956,0.00723
+Thống kê lưới,32,0.12103,0.00378
+LBP lưới,160,0.15663,0.00098
+GLCM,40,0.1989,0.00497
+HOG,512,0.44389,0.00087

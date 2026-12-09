@@ -1,0 +1,8 @@
+{
+  "criterion": "entropy",
+  "max_depth": 10,
+  "min_samples_leaf": 50,
+  "ccp_alpha": 0.001,
+  "class_weight": "balanced",
+  "random_state": 42
+}
