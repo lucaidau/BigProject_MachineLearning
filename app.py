@@ -1,4 +1,4 @@
-"""Demo phân loại X-quang phổi: Logistic Regression, KNN, SVM và XGBoost.
+"""Demo phân loại X-quang phổi: LogReg, KNN, SVM, Decision Tree, Random Forest và XGBoost.
 
 Chạy từ thư mục gốc của repo:
     streamlit run app.py
@@ -6,6 +6,8 @@ Chạy từ thư mục gốc của repo:
 Thêm hoặc thay model: đặt file vào Model/ theo tên trong MODELS, rồi tải lại trang.
 - sklearn Pipeline (StandardScaler + model) lưu bằng joblib, nhận 755 đặc trưng của src/features.py.
 - Model trần cũng được nếu có kèm Model/scaler_mask.pkl.
+- Decision Tree, Random Forest: model trần train trên đặc trưng gốc (không chuẩn hóa),
+  chỉ số đọc từ metrics.csv cùng thư mục.
 - XGBoost: .pkl hoặc file .json của XGBClassifier.save_model.
 Mỗi model dùng file đầu tiên tìm thấy trong danh sách của nó.
 """
@@ -23,10 +25,12 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from skimage.feature import graycomatrix, local_binary_pattern
+from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
 
 from src.features import (
     CLASS_NAMES, FEATURE_GROUPS, GLCM_ANGLES, GLCM_DISTANCES, GLCM_PROPS, GRID,
@@ -57,6 +61,14 @@ MODELS = {
         {"file": "svm.pkl"},
         {"file": "baseline_SVM.pkl", "summary": "SVM"},
     ],
+    "Decision Tree": [
+        {"file": "decision_tree.pkl"},
+        {"file": "decision_tree/decision_tree.pkl", "metrics": "decision_tree/metrics.csv"},
+    ],
+    "Random Forest": [
+        {"file": "random_forest.pkl"},
+        {"file": "random_forest/random_forest.pkl", "metrics": "random_forest/metrics.csv"},
+    ],
     "XGBoost": [
         {"file": "xgboost.pkl"},
         {"file": "xgboost_model.json", "metrics": "xgboost_metrics.json"},
@@ -65,6 +77,7 @@ MODELS = {
 
 # Thứ tự lớp và cách chia dữ liệu giống pre_processing.ipynb và các notebook train.
 LABEL_DIRS = {0: "Normal", 1: "COVID", 2: "Viral Pneumonia", 3: "Lung_Opacity"}
+MIXED = -1  # lựa chọn "Hỗn hợp" trong danh sách lớp
 N_IMAGES = 21165
 SPLIT_SEED_TRAIN = 42
 SPLIT_SEED_VAL_TEST = 41
@@ -78,6 +91,14 @@ AXIS_GRAY = "#c2c2c2"
 
 
 # --- model ---
+
+# Model cây chia theo ngưỡng của từng đặc trưng, nên được train thẳng trên đặc trưng gốc.
+TREE_MODELS = (DecisionTreeClassifier, RandomForestClassifier, ExtraTreesClassifier)
+
+
+def is_tree(clf):
+    return isinstance(clf, TREE_MODELS) or (xgb is not None and isinstance(clf, xgb.XGBModel))
+
 
 @dataclass
 class LoadedModel:
@@ -150,6 +171,17 @@ def summary_metrics(key):
     return metrics
 
 
+def read_metrics(path):
+    """Chỉ số notebook lưu: .json (dict) hoặc .csv một dòng (vd metrics.csv của cây)."""
+    try:
+        if path.suffix == ".csv":
+            row = pd.read_csv(path).iloc[0]
+            return {k: (float(v) if isinstance(v, (int, float, np.number)) else v) for k, v in row.items()}
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
 def load_model(name, candidates):
     for cand in candidates:
         path = MODEL_DIR / cand["file"]
@@ -162,8 +194,7 @@ def load_model(name, candidates):
             lm.error = f"Không nạp được {path.name}: {exc}"
             return lm
 
-        is_xgb = xgb is not None and isinstance(lm.model, xgb.XGBModel)
-        if not isinstance(lm.model, Pipeline) and not is_xgb:
+        if not isinstance(lm.model, Pipeline) and not is_tree(lm.model):
             if not SCALER_FILE.is_file():
                 lm.error = f"{path.name} không phải Pipeline và thiếu {SCALER_FILE.name}."
                 return lm
@@ -176,7 +207,7 @@ def load_model(name, candidates):
 
         metrics_path = MODEL_DIR / cand["metrics"] if "metrics" in cand else path.with_suffix(".json")
         if metrics_path.is_file() and metrics_path != path:
-            lm.metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+            lm.metrics = read_metrics(metrics_path)
         if lm.metrics is None and cand.get("summary"):
             lm.metrics = summary_metrics(cand["summary"])
         return lm
@@ -215,13 +246,14 @@ def run_model(lm, features):
 
     clf = lm.classifier
     label = int(clf.predict(x)[0])
-    proba = None
+    proba = scores = None
     try:
         p = clf.predict_proba(x)[0]
         proba = {int(c): float(v) for c, v in zip(clf.classes_, p)}
     except (AttributeError, NotImplementedError):
-        pass  # LinearSVC không có xác suất
-    return {"label": label, "proba": proba, "trace": trace, "x": x, "idx": idx}
+        if hasattr(clf, "decision_function"):  # LinearSVC: chỉ có điểm quyết định
+            scores = np.sort(np.asarray(clf.decision_function(x)).ravel())[::-1]
+    return {"label": label, "proba": proba, "scores": scores, "trace": trace, "x": x, "idx": idx}
 
 
 def contributions(lm, out):
@@ -361,7 +393,8 @@ CSS = """
 .flow .d{font-size:.8rem;opacity:.75;margin-top:3px;word-break:break-word}
 .flow .arrow{align-self:center;opacity:.4}
 .card{border:1px solid rgba(128,128,128,.28);border-radius:8px;padding:12px 14px;min-height:122px}
-.card .m{font-size:.8rem;opacity:.72;display:flex;justify-content:space-between;gap:6px}
+.card .m{font-size:.8rem;opacity:.72;display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
+.card .m .pill{flex-shrink:0}
 .card .p{font-size:1.35rem;font-weight:650;margin:4px 0 2px}
 .card .c{font-size:.85rem;opacity:.85}
 .card .bar{height:5px;border-radius:3px;background:rgba(128,128,128,.18);margin-top:8px}
@@ -604,24 +637,38 @@ with st.sidebar:
         if dataset_warn:
             st.warning(dataset_warn)
         if not df_all.empty:
-            cls = st.selectbox("Lớp", list(LABEL_DIRS), format_func=lambda k: CLASS_NAMES[k])
             has_split = (df_all["split"] != "?").all()
             split_opts = ["test", "validation", "train", "tất cả"] if has_split else ["tất cả"]
             split_choice = st.selectbox(
-                "Tập dữ liệu", split_opts,
+                "Tập dữ liệu", split_opts, key="split",
                 help="Nên dùng tập test: model chưa thấy những ảnh này lúc huấn luyện. "
                      "Ảnh tập train cho kết quả tốt hơn thực tế, nhất là với KNN.")
-            pool = df_all[df_all["label"] == cls]
-            if split_choice != "tất cả":
-                pool = pool[pool["split"] == split_choice]
+            in_split = df_all if split_choice == "tất cả" else df_all[df_all["split"] == split_choice]
+            counts = in_split["label"].value_counts()
+
+            def pick_random(df=in_split, split=split_choice):
+                # Callback chạy trước khi vẽ lại widget, nên đổi được cả lớp lẫn ảnh đang chọn.
+                r = df.sample(1).iloc[0]
+                cur = st.session_state.get("cls", MIXED)
+                target = MIXED if cur == MIXED else int(r["label"])
+                st.session_state["cls"] = target
+                st.session_state[f"pick_{target}_{split}"] = r["file"]
+
+            st.button("Chọn ảnh ngẫu nhiên", width="stretch", on_click=pick_random)
+            cls = st.radio("Lớp", [MIXED, *LABEL_DIRS], key="cls",
+                           format_func=lambda k: (f"Hỗn hợp, cả 4 lớp ({len(in_split):,} ảnh)" if k == MIXED
+                                                  else f"{CLASS_NAMES[k]} ({counts.get(k, 0):,} ảnh)"))
+            if cls == MIXED:  # trộn cố định để danh sách xen kẽ các lớp
+                pool = in_split.sample(frac=1, random_state=0)
+            else:
+                pool = in_split[in_split["label"] == cls]
             files = pool["file"].tolist()
 
             key = f"pick_{cls}_{split_choice}"
             if st.session_state.get(key) not in files:
                 st.session_state[key] = files[0]
-            if st.button("Chọn ảnh ngẫu nhiên", width="stretch"):
-                st.session_state[key] = str(np.random.choice(files))
-            fname = st.selectbox(f"Ảnh ({len(files):,} ảnh)", files, key=key)
+            fname = st.selectbox("Ảnh (trộn cả 4 lớp)" if cls == MIXED else f"Ảnh lớp {CLASS_NAMES[cls]}",
+                                 files, key=key)
 
             row = pool[pool["file"] == fname].iloc[0]
             img, mask = read_gray(row["image"]), read_gray(row["mask"])
@@ -654,7 +701,7 @@ with st.sidebar:
 # --- header ---
 st.markdown('<div class="app-title">Phân loại ảnh X-quang phổi bằng học máy</div>'
             '<div class="app-sub">Bốn lớp Normal, COVID, Viral Pneumonia, Lung Opacity · '
-            "đặc trưng thủ công kết hợp Logistic Regression, KNN, SVM và XGBoost</div>",
+            f"đặc trưng thủ công kết hợp {', '.join(list(MODELS)[:-1])} và {list(MODELS)[-1]}</div>",
             unsafe_allow_html=True)
 
 if not ready:
@@ -693,7 +740,13 @@ with right:
     for col, (name, lm) in zip(cols, ready.items()):
         out = outputs[name]
         p = out["proba"][out["label"]] if out["proba"] else None
-        conf = f"Xác suất {p:.1%}" if p is not None else "Không có xác suất"
+        if p is not None:
+            conf = f"Xác suất {p:.1%}"
+        elif out["scores"] is not None and len(out["scores"]) > 1:
+            sc = out["scores"]
+            conf = f"Điểm quyết định {sc[0]:+.2f} · hơn lớp kế {sc[0] - sc[1]:.2f}"
+        else:
+            conf = "Không có xác suất"
         bar = f'<div class="bar"><div style="width:{p * 100:.1f}%"></div></div>' if p is not None else ""
         verdict = ""
         if true_label is not None:
@@ -702,6 +755,18 @@ with right:
             f'<div class="card"><div class="m"><span>{html.escape(name)}</span>{verdict}</div>'
             f'<div class="p">{html.escape(CLASS_NAMES[out["label"]])}</div>'
             f'<div class="c">{conf}</div>{bar}</div>', unsafe_allow_html=True)
+
+    # Đếm đúng/sai trên các ảnh đã xem trong phiên này (mỗi ảnh tính một lần).
+    if true_label is not None and fname:
+        tally = st.session_state.setdefault("tally", {})
+        tally[fname] = {name: outputs[name]["label"] == true_label for name in ready}
+        n = len(tally)
+        parts = [f"{html.escape(name)} <b>{sum(t.get(name, False) for t in tally.values())}/{n}</b>"
+                 for name in ready]
+        c1, c2 = st.columns([6, 1])
+        c1.markdown(f'<div class="input-meta">Đã xem {n} ảnh có nhãn, số ảnh đoán đúng: '
+                    + " · ".join(parts) + "</div>", unsafe_allow_html=True)
+        c2.button("Đếm lại", key="reset_tally", on_click=lambda: st.session_state.pop("tally", None))
 
 st.write("")
 
@@ -713,7 +778,8 @@ def render_overview():
         ("Giai đoạn 1", "Tiền xử lý", "Resize 128×128 · CLAHE · áp mask phổi"),
         ("Giai đoạn 2", "Trích xuất đặc trưng",
          f"{N_FEATURES} chiều: thống kê, lưới 4×4, LBP, GLCM, HOG"),
-        ("Giai đoạn 3", "Mô hình", "Chuẩn hóa z-score → bộ phân loại (LogReg, KNN, SVM, XGBoost)"),
+        ("Giai đoạn 3", "Mô hình", "LogReg, KNN, SVM: chuẩn hóa z-score → bộ phân loại · "
+                                   "Decision Tree, Random Forest, XGBoost: dùng thẳng đặc trưng gốc"),
         ("Giai đoạn 4", "Đánh giá", "Accuracy · macro-F1 · confusion matrix"),
     ])
 
@@ -933,12 +999,65 @@ def classifier_formula(clf):
         return (r"f(\mathbf{z}) = \sum_{i \in SV} \alpha_i y_i K(\mathbf{z}_i, \mathbf{z}) + b,\qquad "
                 r"K(\mathbf{z}, \mathbf{z}') = \exp(-\gamma \lVert \mathbf{z} - \mathbf{z}' \rVert^2)",
                 "SVM kernel RBF: biên quyết định phi tuyến, chỉ phụ thuộc các support vector.")
+    if isinstance(clf, DecisionTreeClassifier):
+        return (r"\hat{y} = \arg\max_k \; p_k\big(\text{lá}(\mathbf{x})\big),\qquad "
+                r"\text{mỗi nút hỏi: } x_j \le t\,?",
+                f"Cây {clf.criterion}, độ sâu {clf.get_depth()}, {clf.get_n_leaves()} lá. Ảnh đi từ gốc xuống "
+                "một lá; xác suất là tỉ lệ các lớp của ảnh train rơi vào lá đó.")
+    if isinstance(clf, (RandomForestClassifier, ExtraTreesClassifier)):
+        mf = clf.max_features
+        mf = f"{mf:.0%}" if isinstance(mf, float) else str(mf)
+        return (r"P(y=k \mid \mathbf{x}) = \frac{1}{T}\sum_{t=1}^{T} p_{t,k}(\mathbf{x})",
+                f"Trung bình xác suất của T = {len(clf.estimators_)} cây. Mỗi cây học trên một mẫu "
+                f"bootstrap và mỗi lần chia chỉ xét ngẫu nhiên {mf} số đặc trưng, nên các cây khác nhau "
+                "và lỗi của chúng bù trừ cho nhau.")
     if isinstance(clf, KNeighborsClassifier):
         w = r"w_i = 1/d_i" if clf.weights == "distance" else r"w_i = 1"
         return (rf"\hat{{y}} = \arg\max_k \sum_{{i \in N_{{{clf.n_neighbors}}}(\mathbf{{z}})}} w_i\,[y_i = k],"
                 rf"\qquad {w}",
                 f"Bỏ phiếu của {clf.n_neighbors} láng giềng gần nhất trong tập train.")
     return None, None
+
+
+def chart_group_importance(clf, groups):
+    imp = clf.feature_importances_
+    gdf = pd.DataFrame({"label": [g[0] for g in groups],
+                        "value": [float(imp[g[1]:g[2]].sum()) for g in groups]})
+    return chart_hbar(gdf, fmt=".1%", sort=None, x_title="Tổng độ quan trọng (giảm entropy/gini)")
+
+
+def render_tree_path(clf, x, names):
+    """Các câu hỏi cây đã hỏi ảnh này, từ gốc xuống lá."""
+    t = clf.tree_
+    nodes = clf.decision_path(x.reshape(1, -1)).indices
+    rows = []
+    for node in nodes[:-1]:
+        j, thr = t.feature[node], t.threshold[node]
+        left = x[j] <= thr
+        rows.append({"Bước": len(rows) + 1, "Câu hỏi": f"{names[j]} ≤ {thr:.4g} ?",
+                     "Giá trị ảnh": float(x[j]), "Trả lời": "Có" if left else "Không"})
+    leaf = nodes[-1]
+    st.markdown(f"**Đường đi trong cây: {len(rows)} câu hỏi từ gốc tới lá**")
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
+                 column_config={"Giá trị ảnh": st.column_config.NumberColumn(format="%.4g")})
+    caption(f"Lá #{leaf} chứa {int(t.n_node_samples[leaf]):,} ảnh train. Cả cây chỉ dùng "
+            f"{len(np.unique(t.feature[t.feature >= 0]))}/{clf.n_features_in_} đặc trưng và mỗi ảnh chỉ được "
+            f"hỏi tối đa {clf.get_depth()} câu, nên một cây khó gom đủ thông tin từ hàng trăm đặc trưng HOG/LBP yếu.")
+
+
+def render_forest_votes(clf, x, groups):
+    """Phiếu của từng cây con và độ quan trọng theo nhóm đặc trưng."""
+    votes = np.array([int(e.predict(x)[0]) for e in clf.estimators_])
+    labels = clf.classes_[votes]
+    share = pd.Series(labels).value_counts(normalize=True).reindex(list(CLASS_NAMES), fill_value=0)
+    vdf = pd.DataFrame({"label": [CLASS_NAMES[c] for c in share.index], "value": share.values})
+    st.markdown(f"**(a) Phiếu của {len(votes)} cây con**")
+    st.altair_chart(chart_hbar(vdf, fmt=".1%", sort=None, domain=[0, 1.15], x_title="Tỉ lệ cây chọn lớp"),
+                    width="stretch")
+    caption("Mỗi cây con riêng lẻ yếu và hay bất đồng; gộp nhiều cây làm phương sai giảm hẳn. "
+            "Xác suất bên phải là trung bình xác suất của các cây, nên có thể hơi khác tỉ lệ phiếu.")
+    st.markdown("**(b) Độ quan trọng theo nhóm đặc trưng** (toàn mô hình, không riêng ảnh này)")
+    st.altair_chart(chart_group_importance(clf, groups), width="stretch")
 
 
 def render_model():
@@ -959,6 +1078,8 @@ def render_model():
         elif isinstance(t["step"], StandardScaler):
             detail = "z = (x − μ) / σ"
         fsteps.append(("Biến đổi", type(t["step"]).__name__, detail))
+    if not out["trace"] and is_tree(clf):
+        fsteps.append(("Biến đổi", "Không chuẩn hóa", "cây chia theo ngưỡng, không phụ thuộc thang đo"))
     fsteps.append(("Bộ phân loại", type(clf).__name__,
                    short_repr(clf, lm.metrics).split("(", 1)[-1].rstrip(")") or "tham số mặc định"))
     fsteps.append(("Đầu ra", CLASS_NAMES[out["label"]],
@@ -968,7 +1089,7 @@ def render_model():
     if formula:
         st.latex(formula)
         caption(note)
-    caption(f"File Model/{lm.path.name}" + (" + scaler_mask.pkl" if lm.scaler is not None else "")
+    caption(f"File Model/{lm.path.relative_to(MODEL_DIR).as_posix()}" + (" + scaler_mask.pkl" if lm.scaler is not None else "")
             + f" · {PIPELINE_DESC}")
 
     n_sec = 2
@@ -1040,6 +1161,10 @@ def render_model():
             else:
                 st.caption("Không ghép được láng giềng với ảnh gốc (model không được fit đúng trên "
                            "tập train theo cách chia của nhóm), nên chỉ hiện nhãn.")
+        elif isinstance(clf, DecisionTreeClassifier):
+            render_tree_path(clf, out["x"][0], names)
+        elif isinstance(clf, (RandomForestClassifier, ExtraTreesClassifier)):
+            render_forest_votes(clf, out["x"], groups)
         elif contrib is not None:
             cvals, bias, unit = contrib
             c_idx = list(clf.classes_).index(out["label"])
@@ -1129,7 +1254,7 @@ def render_evaluation():
         for name, r in results.items():
             reported = (ready[name].metrics or {}).get("test_accuracy")
             if reported is not None:
-                same = abs(reported - r["accuracy"]) < 1e-6
+                same = abs(reported - r["accuracy"]) < 5e-5
                 notes.append(f"{name}: accuracy {'khớp' if same else 'khác'} số báo cáo trong notebook "
                              f"({reported:.2%}).")
         caption("Bảng 4.1. Sắp theo macro-F1. " + " ".join(notes))

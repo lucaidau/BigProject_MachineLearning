@@ -89,6 +89,9 @@ def test_set_features():
     return x, y[i_test]
 
 
+TREE_DIRS = {"DecisionTree": "decision_tree", "RandomForest": "random_forest"}
+
+
 def load_reported(name):
     """(model, accuracy test notebook báo cáo) cho từng model trong Model/."""
     model_dir = ROOT / "Model"
@@ -100,6 +103,11 @@ def load_reported(name):
         model = xgb.XGBClassifier()
         model.load_model(path)
         return model, json.loads((model_dir / "xgboost_metrics.json").read_text())["test_accuracy"]
+    if name in TREE_DIRS:  # model trần, chỉ số trong metrics.csv (làm tròn 4 chữ số)
+        path = model_dir / TREE_DIRS[name] / f"{TREE_DIRS[name]}.pkl"
+        if not path.is_file():
+            pytest.skip(f"không có {path.name}")
+        return joblib.load(path), float(pd.read_csv(path.parent / "metrics.csv")["test_accuracy"][0])
     path = model_dir / f"baseline_{name}.pkl"
     if not path.is_file():
         pytest.skip(f"không có {path.name}")
@@ -108,7 +116,7 @@ def load_reported(name):
 
 
 @needs_dataset
-@pytest.mark.parametrize("name", ["LogReg", "KNN", "SVM", "XGBoost"])
+@pytest.mark.parametrize("name", ["LogReg", "KNN", "SVM", "DecisionTree", "RandomForest", "XGBoost"])
 def test_model_reproduces_reported_test_accuracy(name):
     """Pipeline trong app + tái tạo split phải cho đúng accuracy test notebook báo cáo.
 
@@ -119,4 +127,5 @@ def test_model_reproduces_reported_test_accuracy(name):
     x, y = test_set_features()
     assert len(y) == 2117
     acc = (model.predict(x) == y).mean()
-    assert acc == pytest.approx(expected, abs=1e-9)
+    # 5e-5 vì metrics.csv làm tròn 4 chữ số; lệch 1 ảnh là 1/2117 ≈ 4.7e-4 nên vẫn bắt được.
+    assert acc == pytest.approx(expected, abs=5e-5)
